@@ -69,7 +69,7 @@ jobs:
               const get = file => fetch(new URL(file+'?verify='+process.env.GITHUB_RUN_ID,base),{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
               const marker = await get('hh-release.json');
               if(!marker.ok || JSON.stringify(await marker.json())!==JSON.stringify(local))throw Error('Marker pending');
-              for(const [page,file,hash] of [['',local.app_asset,local.app_sha256],['admin.html',local.admin_asset,local.admin_sha256]]){
+              for(const [page,file,hash] of [['',local.app_asset,local.app_sha256],['admin',local.admin_asset,local.admin_sha256]]){
                 const response=await get(page);
                 if(!response.ok||!response.headers.get('x-robots-tag')?.includes('noindex')||!(await response.text()).includes(file))throw Error('Site or noindex does not match');
                 const asset=await get(file);
