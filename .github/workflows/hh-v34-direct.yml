@@ -30,14 +30,30 @@ jobs:
           npm ci --ignore-scripts
           npm run build
           npm run test:staging
-          node scripts/hh-test-release.mjs prepare
+          node --input-type=module <<'JS'
+          import {appendFileSync,writeFileSync} from 'node:fs';
+          import {randomUUID} from 'node:crypto';
+          import {inspectTestBuild} from './scripts/hh-test-release.mjs';
+          const identity={id:randomUUID(),version:'V3.4',commit_sha:process.env.GITHUB_SHA};
+          const marker=inspectTestBuild('dist',identity);
+          writeFileSync('dist/hh-release.json',JSON.stringify(marker,null,2)+'\n',{flag:'wx'});
+          appendFileSync('dist/_headers','\n/hh-release.json\n  Cache-Control: no-store\n');
+          JS
       - name: Verify and deploy the intended Pages project
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.HH_TEST_CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.HH_TEST_CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
-          node scripts/hh-test-release.mjs check-pages
+          node --input-type=module <<'JS'
+          const {CLOUDFLARE_ACCOUNT_ID:account,CLOUDFLARE_API_TOKEN:token}=process.env;
+          if(!/^[a-f0-9]{32}$/.test(account??'')||!token)throw Error('Missing protected Pages credentials');
+          const name='hh-family-domain-test',domain='test.hhfamily.ca';
+          const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/'+name,{redirect:'error',headers:{authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+          if(!r.ok)throw Error('Could not verify the Pages deployment target');
+          const {success,result}=await r.json();
+          if(!success||result?.name!==name||result.production_branch!=='main'||!result.domains.includes(domain)||result.domains.some(host=>host!==domain&&host!==name+'.pages.dev'))throw Error('Unexpected Pages deployment target');
+          JS
           npm install --prefix "$RUNNER_TEMP/hh-wrangler" --ignore-scripts --no-audit --no-fund wrangler@4.119.0
           node "$RUNNER_TEMP/hh-wrangler/node_modules/wrangler/bin/wrangler.js" pages deploy dist --project-name hh-family-domain-test --branch main --commit-hash "$GITHUB_SHA"
       - name: Validate the hosted version and noindex
