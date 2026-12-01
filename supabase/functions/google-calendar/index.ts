@@ -114,7 +114,10 @@ Deno.serve(async(req:Request)=>{
   };
   if(isTestProject&&['personal_two_way_set','personal_two_way_sync'].includes(b.action)){
    if(!personalConfig.clientId||!personalConfig.clientSecret)return json({error:'Connect Google Calendar first.'},409);
-   if(b.action==='personal_two_way_set')await twoWay('set',{enabled:b.enabled});
+   if(b.action==='personal_two_way_set'){
+    if(b.enabled!==true)return json({error:'Disconnect Google Calendar to stop syncing.'},409);
+    await twoWay('set',{enabled:true});
+   }
    else{
     const state=await twoWay('status');
     if(!state.enabled)return json({error:'Turn on two-way sync first.'},409);
@@ -135,6 +138,16 @@ Deno.serve(async(req:Request)=>{
   if(typeof b.action==='string'&&b.action.startsWith('import_')){
    if(isTestProject&&!personalGoogleConfigured)return json({error:'Google import is disabled in the test app.'},409);
    return json(await handleImportAction(admin,b,auth.data.user.id,{...personalConfig,customTestOrigin:fromNewTestSite}));
+  }
+  if(b.action==='legacy_disconnect'){
+   if(membership.data.role!=='owner')return json({error:'Only the household owner can disconnect the old Google copy.'},403);
+   const result=await admin.rpc('hh_legacy_google_connection',{action:'disconnect',payload:{householdId:b.householdId,userId:auth.data.user.id}});
+   if(result.error){
+    const message=result.error.message;
+    const retry=['Wait until the calendar transfer finishes before disconnecting','The old Google copy is updating. Try again in a moment'];
+    return json({error:retry.includes(message)?message:'Could not disconnect the old Google copy. Please try again.'},409);
+   }
+   return json({ok:true});
   }
   const cutover=await transitionState(admin,b.householdId);
   if(transitionWriteBlocked(cutover)&&['start','sync','create','update','delete','transition_change'].includes(b.action))return json({error:'Your household transfer is in progress. Please wait a moment and refresh HH.'},409);
