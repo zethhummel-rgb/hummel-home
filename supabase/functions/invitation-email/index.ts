@@ -7,6 +7,10 @@ const APP=(isTestProject?testAppUrl:Deno.env.get('APP_URL')||'https://zethhummel
 export const invitationApp=isTestProject?'https://test.hhfamily.ca/':APP;
 const ORIGIN=new URL(APP).origin,FROM=Deno.env.get('HH_EMAIL_FROM')||'hummelhomeapp@gmail.com';
 const PASSWORD=(Deno.env.get('HH_EMAIL_APP_PASSWORD')||'').replaceAll(' ','');
+const testFrom='notifications@hhfamily.ca';
+const testApiKey=isTestProject ? Deno.env.get('HH_TEST_RESEND_API_KEY')?.trim() : undefined;
+const testRecipients=new Set((isTestProject ? Deno.env.get('HH_TEST_MAIL_RECIPIENTS') || '' : '')
+ .split(',').map(email=>email.trim().toLowerCase()).filter(validMailAddress));
 const admin=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
 const allowedOrigins=new Set(isTestProject?[ORIGIN,'https://test.hhfamily.ca']:[ORIGIN]);
 const safeErrors=new Set(['Sign in with a confirmed account to send invitations','Choose a valid invitation','This invitation is unavailable, expired, or not yours to send','Invitation email limit reached. Share the link or try again later','This address has received several invitations. Share the link or try again later','Email sending is busy. Share the link or try again later']);
@@ -25,7 +29,7 @@ Deno.serve(async(req:Request)=>{
   const actorId=user.data.user.id;
   const raw=await req.text();if(raw.length>2048)return json({error:'Choose a valid invitation'},400);
   let body;try{body=JSON.parse(raw)}catch{return json({error:'Choose a valid invitation'},400)}
-  const configured=!isTestProject&&validMailAddress(FROM)&&PASSWORD.length===16;
+  const configured=isTestProject ? Boolean(testApiKey && testRecipients.size) : validMailAddress(FROM)&&PASSWORD.length===16;
   if(body?.action==='status')return json({configured});
   if(body?.action!=='send'||!['family','pilot'].includes(body.kind)||typeof body.token!=='string'||!/^[a-f0-9]{64}$/.test(body.token))return json({error:'Choose a valid invitation'},400);
   deliveryActor={actorId};
@@ -37,7 +41,7 @@ Deno.serve(async(req:Request)=>{
    }
    deliveryActor.siteAdmin=true;
   }
-  if(isTestProject)return json({error:'Email sending is disabled in the test app. Invitation creation and links can still be tested.',setupRequired:true},409);
+  if(isTestProject&&!configured)return json({error:'Email sending is disabled in the test app. Invitation creation and links can still be tested.',setupRequired:true},409);
   if(!configured)return json({error:'Automatic email delivery isn’t available yet. Your invitation link is ready to copy and share.',setupRequired:true},503);
   const record=await service('claim',{...deliveryActor,kind:body.kind,token:body.token});
   if(record.status==='sent')return json({sent:true,alreadySent:true});
@@ -45,9 +49,27 @@ Deno.serve(async(req:Request)=>{
   if(record.status==='cooldown')return json({error:'Wait one minute before retrying this invitation, or copy the link.'},429);
   if(record.status!=='claimed'||typeof record.claimId!=='string')throw Error('Invitation email storage is unavailable. Share the link or try again later.');
   claimId=record.claimId;
+  if(isTestProject&&!testRecipients.has(String(record.email).toLowerCase())){
+   await service('finish',{...deliveryActor,claimId,status:'failed'});
+   claimId='';
+   return json({error:'HH TEST sends email only to approved test inboxes. You can still copy and share the invitation link.'},403);
+  }
   const message=invitationMessage({kind:body.kind as InviteKind,token:body.token,email:record.email,deliveryId:record.deliveryId,senderName:record.senderName,householdName:record.householdName,expiresAt:record.expiresAt},invitationApp);
-  await sendGmail({from:FROM,to:record.email,password:PASSWORD,deliveryId:record.deliveryId,...message});
-  try{await service('finish',{...deliveryActor,claimId,status:'sent'})}catch{/* Gmail accepted the email. Do not invite an automatic resend. */}
+  if(isTestProject){
+   const response=await fetch('https://api.resend.com/emails',{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(12_000),
+    headers:{
+     Authorization:`Bearer ${testApiKey}`,
+     'Content-Type':'application/json',
+     'Idempotency-Key':`hh-test-invite/${record.deliveryId}`,
+    },
+    body:JSON.stringify({from:`HH Family <${testFrom}>`,to:[record.email],...message}),
+   });
+   if(!response.ok)throw Error('Resend did not accept the invitation.');
+  }else{
+   await sendGmail({from:FROM,to:record.email,password:PASSWORD,deliveryId:record.deliveryId,...message});
+  }
+  try{await service('finish',{...deliveryActor,claimId,status:'sent'})}catch{/* The provider accepted the message. Avoid an automatic resend. */}
   return json({sent:true});
  }catch(error){
   if(claimId&&deliveryActor)try{await service('finish',{...deliveryActor,claimId,status:'failed'})}catch{}

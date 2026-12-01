@@ -35,17 +35,23 @@ let connected=false;await assert.rejects(smtp.sendGmail({...settings,to:'x\r\nBc
 let timeoutClosed=false;await assert.rejects(smtp.sendGmail(settings,async()=>({read:()=>new Promise(()=>{}),write:async()=>1,close(){timeoutClosed=true}}),5),/timed out/);assert.equal(timeoutClosed,true);
 let lateClosed=false;await assert.rejects(smtp.sendGmail(settings,()=>new Promise(resolve=>setTimeout(()=>resolve({close(){lateClosed=true}}),10)),1));await new Promise(resolve=>setTimeout(resolve,15));assert.equal(lateClosed,true);
 
-function server({project='https://backend.invalid',configured=true,user=true,claim={status:'claimed',claimId:id,deliveryId:id,email:invite.email,senderName:'Host',householdName:'Home',expiresAt:invite.expiresAt},sendError=null,finishError=false,claimError=null,jwtClaims={sub:id,aal:'aal1'},claimsError=null}={}){
- let handler;const calls=[],sent=[];const env={APP_URL:app,SUPABASE_URL:project,SUPABASE_SERVICE_ROLE_KEY:'synthetic-private-key',...(configured?{HH_EMAIL_APP_PASSWORD:'abcd efgh ijkl mnop'}:{})};
+function server({project='https://backend.invalid',configured=true,user=true,claim={status:'claimed',claimId:id,deliveryId:id,email:invite.email,senderName:'Host',householdName:'Home',expiresAt:invite.expiresAt},sendError=null,finishError=false,claimError=null,jwtClaims={sub:id,aal:'aal1'},claimsError=null,resendRecipients='',resendStatus=200}={}){
+ let handler;const calls=[],sent=[],resend=[];
+ const env={APP_URL:app,SUPABASE_URL:project,SUPABASE_SERVICE_ROLE_KEY:'synthetic-private-key',
+  HH_TEST_RESEND_API_KEY:'synthetic-resend-credential',HH_TEST_MAIL_RECIPIENTS:resendRecipients,
+  ...(configured?{HH_EMAIL_APP_PASSWORD:'abcd efgh ijkl mnop'}:{})};
  const {invitationApp}=compile('supabase/functions/invitation-email/index.ts',{
   'npm:@supabase/supabase-js@2.118.0':{createClient:()=>({auth:{
    getUser:async()=>({data:{user:user?{id}:null},error:null}),
    getClaims:async bearer=>{assert.equal(bearer,'session');return {data:jwtClaims?{claims:jwtClaims}:null,error:claimsError}},
   },rpc:async(name,args)=>{calls.push({name,...args});return{data:args.action==='claim'?claim:{updated:true},error:args.action==='claim'?claimError:finishError?{message:'private failure'}:null}}})},
   './message.ts':message,'./smtp.ts':{sendGmail:async value=>{sent.push(value);if(sendError)throw sendError}}
- },{Deno:{env:{get:key=>env[key]},serve:fn=>{handler=fn}}});
+ },{
+  Deno:{env:{get:key=>env[key]},serve:fn=>{handler=fn}},
+  AbortSignal,fetch:async(url,options)=>{resend.push({url,...options});return new Response(null,{status:resendStatus})},
+ });
  const request=async(body={action:'send',kind:'family',token},{origin='https://example.invalid',auth='Bearer session',method='POST'}={})=>handler(new Request(app,{method,headers:{Origin:origin,...(auth?{Authorization:auth}:{}),'Content-Type':'application/json'},...(method==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})}));
- return{calls,sent,request,invitationApp};
+ return{calls,sent,resend,request,invitationApp};
 }
 const testServer=server({project:'https://ybizqfghnplcxlmlhvyn.supabase.co'});
 for(const [kind,param] of [['family','invite'],['pilot','pilot']]){
@@ -57,6 +63,25 @@ for(const [kind,param] of [['family','invite'],['pilot','pilot']]){
  }
 }
 assert.equal(testServer.sent.length,0);
+const testRequest={origin:'https://test.hhfamily.ca'};
+const testOptions={project:'https://ybizqfghnplcxlmlhvyn.supabase.co',resendRecipients:invite.email};
+const testMail=server(testOptions);
+assert.equal((await testMail.request(undefined,testRequest)).status,200);
+assert.equal(testMail.sent.length,0);
+assert.equal(testMail.resend[0].url,'https://api.resend.com/emails');
+assert.equal(testMail.resend[0].headers['Idempotency-Key'],'hh-test-invite/'+id);
+const testBody=JSON.parse(testMail.resend[0].body);
+assert.deepEqual(testBody.to,[invite.email]);
+assert.equal(testBody.from,'HH Family <notifications@hhfamily.ca>');
+assert.ok(testBody.text.includes('https://test.hhfamily.ca/?invite='+token));
+assert.equal(testMail.calls[1].payload.status,'sent');
+const deniedTestMail=server({...testOptions,resendRecipients:'different@example.invalid'});
+assert.equal((await deniedTestMail.request(undefined,testRequest)).status,403);
+assert.equal(deniedTestMail.resend.length,0);
+assert.equal(deniedTestMail.calls[1].payload.status,'failed');
+const failedTestMail=server({...testOptions,resendStatus:503});
+assert.equal((await failedTestMail.request(undefined,testRequest)).status,400);
+assert.equal(failedTestMail.calls[1].payload.status,'failed');
 const dashboardInvite={action:'send',kind:'pilot',token,siteAdmin:true};
 for(const setup of [{},{jwtClaims:{sub:'different-user',aal:'aal2'}},{jwtClaims:null,claimsError:{message:'invalid token'}}]){
  const denied=server(setup);
