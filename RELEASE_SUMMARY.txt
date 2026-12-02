@@ -1,1 +1,1 @@
-The calendar guide and privacy information now explain two-way sync, Google reminders, and how shared events move between calendars.
+Calendar settings now show a sync map with Google and Outlook connection status and quick actions.

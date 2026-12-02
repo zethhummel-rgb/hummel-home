@@ -1,9 +1,10 @@
 import {useEffect,useId,useRef,useState} from 'react';
-import {ArrowRight,RefreshCw} from 'lucide-react';
+import {ArrowRight,Plus,RefreshCw} from 'lucide-react';
 import {authenticatedCalendarRequest} from './calendarAuth';
 import {completeOutlookReturn} from './outlookCalendarReturn';
 import {supabase} from './supabase';
 import {CalendarConnectionOptions,CalendarProviderHeading,CalendarSyncSummary} from './CalendarConnectionCard';
+import {CalendarMapAction,useCalendarMapProvider} from './CalendarSyncMap';
 
 type Choice={id:string;name:string};
 type Status={available:boolean;active?:boolean;calendarName?:string;syncedAt?:string;calendars?:Choice[];importEvents?:boolean;
@@ -22,6 +23,7 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const pickerId=useId();
  const pending=useRef(false);
+ const [statusFailed,setStatusFailed]=useState(false);
  async function request(action:string,fields:Record<string,unknown>={}){
   const r=await authenticatedCalendarRequest(supabase,{action,householdId,...fields},'outlook-calendar');
   if(r.error){
@@ -38,7 +40,10 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
     if(returned==='denied'&&active)setError('Microsoft sign-in was cancelled. You can try again.');
    }catch(err){if(active)setError((err as Error).message)}
    try{const next=await request('status');if(active)setStatus(next)}
-  catch{if(active&&returned){setStatus({available:true});setError('Outlook is unavailable right now. Try again later.')}}
+  catch{
+   if(active)setStatusFailed(true);
+   if(active&&returned){setStatus({available:true});setError('Outlook is unavailable right now. Try again later.')}
+  }
   }
   void check();
   return()=>{active=false};
@@ -69,13 +74,27 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
   finally{pending.current=false;setBusy(false)}
  }
 
+ const map=useCalendarMapProvider('outlook',!status?(statusFailed?'Unavailable':'Checking…'):!status.available?'Unavailable':
+  status.calendars?'Finish setup':status.problem==='reconnect'?'Reconnect needed':status.problem?'Sync needs attention':
+  !status.active?'Not connected':status.importEvents?'Two-way sync':'One-way copy');
  if(!status)return returned==='return'?<p role="status">Checking your Microsoft sign-in…</p>:null;
  if(!status.available)return onSetupComplete?<p role="alert">Outlook Calendar is unavailable for this household.</p>:null;
  const choices=status.calendars;
  const familyCalendars=choices?.filter(choice=>choice.name.trim().toLowerCase()==='hh family')??[];
  const destination=choices?.find(choice=>choice.id===selected);
- return <div className="settings-detail-card settings-calendar-card outlook-calendar-card">
-  <CalendarProviderHeading provider="Outlook"/>
+ const authorize=!status.active||status.problem==='reconnect';
+ const eventHelp=<details className="calendar-connection-help"><summary>Which events sync?</summary>
+  <p>One-time events and standard daily, weekly, monthly and yearly repeats can sync. Private events, meetings and custom repeat patterns stay in their original calendar.</p>
+ </details>;
+ return <>
+ {map&&!choices&&<CalendarMapAction slot={map.slots.outlook}>
+  <button type="button" className="calendar-map-button" disabled={busy} onClick={()=>void run(authorize?'authorize':'sync')}>
+   {status.problem==='reconnect'?'Reconnect Outlook':status.active?'Sync Outlook':'Connect Outlook'}
+   {status.active?<RefreshCw size={15} aria-hidden="true"/>:<Plus size={15} aria-hidden="true"/>}
+  </button>
+ </CalendarMapAction>}
+ <div className={'settings-detail-card settings-calendar-card outlook-calendar-card'+(map?' calendar-map-controls':'')}>
+  <CalendarProviderHeading provider="Outlook" compact={Boolean(map&&!choices)}/>
   {choices?<div className="calendar-setup-picker">
    <p className="settings-connection"><i className="connected"/>Signed in to Microsoft</p>
    <form onSubmit={event=>{event.preventDefault();if(destination&&share)void run('connect',{calendarId:destination.id,importEvents:true,acknowledgeShared:share})}}>
@@ -98,7 +117,7 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
    </form>
    <button type="button" className="text-button" disabled={busy} onClick={()=>void run('cancel_picker')}>Cancel Outlook setup</button>
   </div>:<>
-   {status.active?<>
+   {!map&&(status.active?<>
     <CalendarSyncSummary destination={status.calendarName||"HH calendar in Outlook"} twoWay={Boolean(status.importEvents)}/>
     {status.syncedAt&&<p className="settings-connection calendar-provider-status"><i className={status.problem?'':'connected'}/>Last synced {new Date(status.syncedAt).toLocaleString()}</p>}
    </>:<>
@@ -106,23 +125,27 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
     <button type="button" className="calendar-setup-option" aria-labelledby={pickerId+'-title'} aria-describedby={pickerId+'-help'} disabled={busy} onClick={()=>void run('authorize')}>
      <RefreshCw size={19} aria-hidden="true"/><span><strong id={pickerId+'-title'}>Use both HH and Outlook</strong><small id={pickerId+'-help'}>Create or choose an Outlook calendar after signing in.</small></span><ArrowRight size={17} aria-hidden="true"/>
     </button>
-   </>}
+   </>)}
    {status.problem&&<p role="status">{problems[status.problem]}</p>}
    {status.active&&!onSetupComplete&&<>
     <div className="calendar-provider-actions">
-     {status.problem!=='reconnect'&&<button type="button" className="button soft" disabled={busy} onClick={()=>void run('sync')}>{busy?'Working…':'Sync now'}</button>}
-     {(status.problem==='reconnect'||!status.importEvents)&&<button type="button" className="button soft" disabled={busy}
+     {!map&&status.problem!=='reconnect'&&<button type="button" className="button soft" disabled={busy} onClick={()=>void run('sync')}>{busy?'Working…':'Sync now'}</button>}
+     {(!map&&status.problem==='reconnect'||!status.importEvents&&status.problem!=='reconnect')&&<button type="button" className="button soft" disabled={busy}
       onClick={()=>void run('authorize')}>{status.problem==='reconnect'?'Reconnect Outlook':'Enable two-way Outlook sync'}</button>}
     </div>
-    <CalendarConnectionOptions>
+    <CalendarConnectionOptions label={map?'Outlook connection options':undefined}>
+     {map&&status.calendarName&&<p>Connected calendar: {status.calendarName}</p>}
+     {map&&status.syncedAt&&<p>Last synced {new Date(status.syncedAt).toLocaleString()}</p>}
      <button type="button" disabled={busy} onClick={()=>void run('disconnect')}>Disconnect Outlook</button>
+     {map&&eventHelp}
     </CalendarConnectionOptions>
    </>}
-   {!onSetupComplete&&<details className="calendar-connection-help"><summary>Which events sync?</summary>
-    <p>One-time events and standard daily, weekly, monthly and yearly repeats can sync. Private events, meetings and custom repeat patterns stay in their original calendar.</p>
-   </details>}
+   {!onSetupComplete&&(map?(status.active?null:<details className="calendar-connection-help"><summary>How Outlook sync works</summary>
+    <p>Create or choose an Outlook calendar after signing in. Add, edit or delete eligible events in either app.</p>
+    {eventHelp}
+   </details>):eventHelp)}
   </>}
   {error&&<p role="alert" className="error">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
- </div>;
+ </div></>;
 }
