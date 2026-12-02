@@ -1,1 +1,1 @@
-Calendar settings now show a sync map with Google and Outlook connection status and quick actions.
+Tap the Google or Outlook tile in Calendar settings to connect, reconnect or sync.

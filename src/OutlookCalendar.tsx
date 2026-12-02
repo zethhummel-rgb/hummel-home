@@ -1,5 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react';
-import {ArrowRight,Plus,RefreshCw} from 'lucide-react';
+import {ArrowRight,Info,Plus,RefreshCw} from 'lucide-react';
 import {authenticatedCalendarRequest} from './calendarAuth';
 import {completeOutlookReturn} from './outlookCalendarReturn';
 import {supabase} from './supabase';
@@ -24,6 +24,9 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
  const pickerId=useId();
  const pending=useRef(false);
  const [statusFailed,setStatusFailed]=useState(false);
+ const [statusCheck,setStatusCheck]=useState(0);
+ const [availabilityOpen,setAvailabilityOpen]=useState(false);
+ const availabilityId=useId();
  async function request(action:string,fields:Record<string,unknown>={}){
   const r=await authenticatedCalendarRequest(supabase,{action,householdId,...fields},'outlook-calendar');
   if(r.error){
@@ -36,18 +39,18 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
   let active=true;
   async function check(){
    try{
-    if(returned==='return')await completeOutlookReturn(householdId+':'+userId,data=>request('complete',data));
+    if(returned==='return'&&!statusCheck)await completeOutlookReturn(householdId+':'+userId,data=>request('complete',data));
     if(returned==='denied'&&active)setError('Microsoft sign-in was cancelled. You can try again.');
    }catch(err){if(active)setError((err as Error).message)}
    try{const next=await request('status');if(active)setStatus(next)}
-  catch{
-   if(active)setStatusFailed(true);
-   if(active&&returned){setStatus({available:true});setError('Outlook is unavailable right now. Try again later.')}
-  }
+   catch{
+    if(active)setStatusFailed(true);
+    if(active&&returned){setStatus({available:true});setError('Outlook is unavailable right now. Try again later.')}
+   }
   }
   void check();
   return()=>{active=false};
- },[householdId,userId,returned]);
+ },[householdId,userId,returned,statusCheck]);
 
  async function run(action:string,fields:Record<string,unknown>={}){
   if(pending.current)return;
@@ -74,11 +77,29 @@ export default function OutlookCalendar({householdId,userId,returned,onSetupComp
   finally{pending.current=false;setBusy(false)}
  }
 
- const map=useCalendarMapProvider('outlook',!status?(statusFailed?'Unavailable':'Checking…'):!status.available?'Unavailable':
+ const map=useCalendarMapProvider('outlook',!status?(statusFailed?'Couldn’t check':'Checking…'):!status.available?'Unavailable':
   status.calendars?'Finish setup':status.problem==='reconnect'?'Reconnect needed':status.problem?'Sync needs attention':
   !status.active?'Not connected':status.importEvents?'Two-way sync':'One-way copy');
- if(!status)return returned==='return'?<p role="status">Checking your Microsoft sign-in…</p>:null;
- if(!status.available)return onSetupComplete?<p role="alert">Outlook Calendar is unavailable for this household.</p>:null;
+ if(!status){
+  if(map&&statusFailed)return <CalendarMapAction slot={map.slots.outlook}>
+   <button type="button" className="calendar-map-button" onClick={()=>{setStatusFailed(false);setStatusCheck(value=>value+1)}}>
+    Retry Outlook <RefreshCw size={14} aria-hidden="true"/>
+   </button>
+  </CalendarMapAction>;
+  return returned==='return'?<p role="status">Checking your Microsoft sign-in…</p>:null;
+ }
+ if(!status.available){
+  if(map)return <>
+   <CalendarMapAction slot={map.slots.outlook}>
+    <button type="button" className="calendar-map-button" aria-expanded={availabilityOpen} aria-controls={availabilityId}
+     onClick={()=>setAvailabilityOpen(open=>!open)}>Why unavailable? <Info size={14} aria-hidden="true"/></button>
+   </CalendarMapAction>
+   <p id={availabilityId} className="settings-detail-card calendar-map-availability" role="status" hidden={!availabilityOpen}>
+    Outlook sync on HH TEST requires the designated Outlook test account. Sign in to HH TEST with that account to connect Outlook.
+   </p>
+  </>;
+  return onSetupComplete?<p role="alert">Outlook Calendar is unavailable for this household.</p>:null;
+ }
  const choices=status.calendars;
  const familyCalendars=choices?.filter(choice=>choice.name.trim().toLowerCase()==='hh family')??[];
  const destination=choices?.find(choice=>choice.id===selected);

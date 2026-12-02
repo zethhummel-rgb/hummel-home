@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {ArrowDownUp,ArrowDown,CalendarDays,CalendarRange,House} from 'lucide-react';
 
 type Provider='google'|'outlook';
-type Status='Checking…'|'Not connected'|'Two-way sync'|'One-way copy'|'Finish setup'|'Preparing sync…'|'Reconnect needed'|'Sync needs attention'|'Unavailable';
+type Status='Checking…'|'Couldn’t check'|'Not connected'|'Two-way sync'|'One-way copy'|'Finish setup'|'Preparing sync…'|'Reconnect needed'|'Sync needs attention'|'Unavailable';
 type Slots=Record<Provider,HTMLDivElement|null>;
 type MapContext={slots:Slots;setStatus:(provider:Provider,status:Status)=>void};
 const SyncMapContext=createContext<MapContext|null>(null);
@@ -30,25 +30,23 @@ export default function CalendarSyncMap({children}:{children:ReactNode}){
   <section className="calendar-sync-map" aria-labelledby="calendar-sync-map-title">
    <span className="calendar-map-home"><House size={19} aria-hidden="true"/></span>
    <h3 id="calendar-sync-map-title">Family calendar</h3>
-   <dl className="calendar-map-branches">
-    <CalendarMapBranch provider="google" status={statuses.google}/>
-    <CalendarMapBranch provider="outlook" status={statuses.outlook}/>
-   </dl>
+   <div className="calendar-map-branches">
+    <CalendarMapBranch provider="google" status={statuses.google} actionRef={setGoogleSlot}/>
+    <CalendarMapBranch provider="outlook" status={statuses.outlook} actionRef={setOutlookSlot}/>
+   </div>
   </section>
-  <div className="calendar-map-actions">
-   <div ref={setGoogleSlot}/>
-   <div ref={setOutlookSlot}/>
-  </div>
   {children}
  </SyncMapContext.Provider>;
 }
 
-function CalendarMapBranch({provider,status}:{provider:Provider;status:Status}){
+function CalendarMapBranch({provider,status,actionRef}:{provider:Provider;status:Status;actionRef:(slot:HTMLDivElement|null)=>void}){
  const Icon=provider==='google'?CalendarDays:CalendarRange;
  const Direction=status==='Two-way sync'?ArrowDownUp:status==='One-way copy'?ArrowDown:null;
  return <div className={'calendar-map-branch calendar-map-'+provider}>
   <span className="calendar-map-junction" data-linked={Boolean(Direction)} aria-hidden="true">{Direction&&<Direction size={13}/>}</span>
-  <dt><span className="calendar-map-provider-icon"><Icon size={17} aria-hidden="true"/></span>{provider==='google'?'Google Calendar':'Outlook Calendar'}</dt>
-  <dd>{status}</dd>
+  <span className="calendar-map-provider-icon"><Icon size={17} aria-hidden="true"/></span>
+  <strong>{provider==='google'?'Google Calendar':'Outlook Calendar'}</strong>
+  <span className="calendar-map-status">{status}</span>
+  <div className="calendar-map-action" ref={actionRef}/>
  </div>;
 }
