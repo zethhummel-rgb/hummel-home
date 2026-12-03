@@ -723,6 +723,14 @@ async function run(){
       }
      }
     }
+    else if(name==='pilot-invite-nudge'){
+     assert.equal(state,'authorized');
+     assert.equal(req.headers().authorization,'Bearer '+session.access_token);
+     assert.deepEqual(req.postDataJSON(),{id:'unused-invite'});
+     pilotInvitations=pilotInvitations.map(invite=>invite.id==='unused-invite'?{...invite,last_nudged_at:'2026-12-03T15:00:00Z'}:invite);
+     pilotWrites.push('nudge');
+     data={preview:true,token:'a'.repeat(64)};
+    }
     else if(target.pathname.includes('/functions/'))data={configured:false,connected:false,nativeReady:true};
     else if(name==='household_members')data=req.headers().accept?.includes('vnd.pgrst.object')?member:[member];
     else if(name==='households')data={id:home,name:'Fixture Home',owner_id:user.id};
@@ -925,11 +933,17 @@ async function run(){
        assert.equal(await dismiss.count(),0);
        await page.getByRole('button',{name:'Invitations',exact:true}).click();
        assert.equal(await page.getByRole('button',{name:'Delete invitation for accepted@example.invalid',exact:true}).count(),0);
+       assert.equal(await page.getByRole('button',{name:'Nudge accepted@example.invalid',exact:true}).count(),0);
+       await page.getByRole('button',{name:'Nudge unused@example.invalid',exact:true}).click();
+       await page.getByText('TEST nudge prepared. The fresh signup link is ready to copy.',{exact:true}).waitFor();
+       await page.getByText(/^Last nudged /).waitFor();
+       await page.getByRole('button',{name:'Copy invitation link',exact:true}).waitFor();
+       await page.getByText('2 of 14 pilot places reserved',{exact:true}).waitFor();
        await page.getByRole('button',{name:'Delete invitation for unused@example.invalid',exact:true}).click();
        await page.getByRole('form',{name:'Delete invitation?'}).getByRole('button',{name:'Delete invitation',exact:true}).click();
        await page.getByText('Invitation deleted.',{exact:true}).waitFor();
        await page.getByText('1 of 14 pilot places reserved',{exact:true}).waitFor();
-       assert.deepEqual(pilotWrites,['dismiss_request','delete_invite']);
+       assert.deepEqual(pilotWrites,['dismiss_request','nudge','delete_invite']);
        await page.getByRole('button',{name:'App ratings',exact:true}).click();
        const ratingsSwitch=checked=>page.getByRole('switch',{name:'Show the rating pop-up',checked});
        await ratingsSwitch(false).click();

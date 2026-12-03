@@ -1,1 +1,1 @@
-Tap the Google or Outlook tile in Calendar settings to connect, reconnect or sync.
+Admin can nudge pending pilot invitations and see when each reminder was sent.
