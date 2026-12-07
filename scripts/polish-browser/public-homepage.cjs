@@ -104,7 +104,7 @@ async function run() {
       if (width === 390) {
         await syncLink.click();
         await page.waitForURL(app + 'home.html#google');
-        assert.match(await page.locator('#google').innerText(), /Outlook sync uses a personal Microsoft account/);
+        assert.match(await page.locator('#google').innerText(), /personal Microsoft account, you can create or choose an Outlook calendar/);
         await page.getByRole('link', {name: 'Read about Google access and privacy'}).click();
         await page.waitForURL(app + 'privacy.html#google-calendar');
         await page.locator('#google-calendar').waitFor();
