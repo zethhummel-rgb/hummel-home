@@ -144,7 +144,13 @@ export function forgetShopping() {
   notify();
 }
 let prepared:Promise<void> | undefined;
+// Defined only by the packaged iOS build. Safari and installed PWAs still need the cache worker.
+declare const __HH_BUNDLED_IOS__: boolean;
 export function prepareShoppingShell() {
+  if (typeof __HH_BUNDLED_IOS__ !== 'undefined' && __HH_BUNDLED_IOS__ && navigator.locks) {
+    // The shell is already installed. The separate saveGroceries call still verifies account storage.
+    return Promise.resolve();
+  }
   if (!navigator.locks || !('serviceWorker' in navigator)) return Promise.reject(Error('Offline shopping is unavailable in this browser.'));
   const base = new URL('.',location.href);
   if (!prepared) prepared = (async () => {

@@ -19,7 +19,7 @@ assert(!process.env.VITE_SUPABASE_URL && !process.env.VITE_SUPABASE_PUBLISHABLE_
 // Independent of the Pages build. No environment files, admin entry, PWA worker or marketing bundle.
 await build({
   root, base: './', configFile: false, publicDir: false, envFile: false, envPrefix: [],
-  define: {'import.meta.env.VITE_APP_ENV': JSON.stringify('test')},
+  define: {'import.meta.env.VITE_APP_ENV': JSON.stringify('test'), __HH_BUNDLED_IOS__: 'true'},
   plugins: [react(), {
     name: 'hh-ios-test-entry',
     transformIndexHtml: {

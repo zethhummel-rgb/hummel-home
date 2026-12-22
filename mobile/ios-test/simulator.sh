@@ -29,6 +29,7 @@ for attempt in {1..5}; do
   xcrun simctl io "$device" screenshot results/sign-in.png
   if xcrun swift verify-screen.swift results/sign-in.png 'welcome home' 'email address'; then
     echo 'HH TEST sign-in screen visible'
+    HH_SIMULATOR_ID="$device" node --test smoke.test.mjs
     exit 0
   fi
 done
