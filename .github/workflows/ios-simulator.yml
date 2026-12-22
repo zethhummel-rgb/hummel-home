@@ -7,13 +7,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-test-intel-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   simulator:
     if: github.repository == 'zethhummel-rgb/hummel-home'
     runs-on: macos-26-intel
-    timeout-minutes: 18
+    timeout-minutes: 23
     env:
       CAP_TELEMETRY_DISABLED: 'true'
       VITE_APP_ENV: test
@@ -40,9 +40,18 @@ jobs:
           node node_modules/vite/bin/vite.js build
           node scripts/brand-build.mjs
           node mobile/ios-test/node_modules/playwright/cli.js install chromium --only-shell
-      - name: Build and open HH TEST on iPhone
+      - name: Compile the unsigned app and start an iPhone
+        timeout-minutes: 10
         working-directory: mobile/ios-test
-        run: bash simulator.sh
+        run: bash simulator.sh build
+      - name: Check the actual HH TEST sign-in screen
+        timeout-minutes: 6
+        working-directory: mobile/ios-test
+        run: bash simulator.sh launch
+      - name: Check off milk and undo it from the browser
+        timeout-minutes: 4
+        working-directory: mobile/ios-test
+        run: bash simulator.sh groceries
       - name: Save simulator evidence
         if: always()
         uses: actions/upload-artifact@v6
