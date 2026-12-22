@@ -14,6 +14,17 @@ grep -q 'noindex' "$app/public/index.html"
 test ! -f "$app/public/admin.html"
 test ! -f "$app/public/sw.js"
 test ! -d "$app/public/test"
+# Validate the intended export settings without invoking an export or contacting App Store Connect.
+options=TestFlightInternal.plist
+plutil -lint "$options"
+test "$(plutil -extract method raw -expect string -o - "$options")" = app-store-connect
+test "$(plutil -extract destination raw -expect string -o - "$options")" = upload
+test "$(plutil -extract testFlightInternalTestingOnly raw -expect bool -o - "$options")" = true
+test "$(plutil -extract manageAppVersionAndBuildNumber raw -expect bool -o - "$options")" = false
+xcodebuild -help > DerivedData/xcode-help.txt 2>&1
+grep -q 'testFlightInternalTestingOnly' DerivedData/xcode-help.txt
+grep -q 'app-store-connect' DerivedData/xcode-help.txt
+echo "Internal TestFlight options validated against this Xcode version. No export or upload performed."
 node --input-type=module - "$app" <<'JS'
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';

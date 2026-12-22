@@ -7,3 +7,12 @@ supabase/.temp/
 .qa/
 
 /artifacts/polish/
+
+# Apple signing material and device archives must stay out of source control.
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.certSigningRequest
+*.xcarchive/
+*.ipa

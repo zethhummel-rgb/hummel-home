@@ -6,6 +6,14 @@ On `ios/testflight-preflight`, a push runs the iPhone device workflow instead of
 
 This check cannot install the app. Before a private TestFlight trial, confirm the Apple membership and team, register the explicit TEST identifier and create the matching app record. Use a separately authorized signing process. Do not commit signing materials to the repository. Reserve a different identifier for the live app.
 
+## First private TestFlight installation
+
+Use `ca.hhfamily.test` for the iOS record, with the proposed name **HH Family TEST**, primary language English (Canada), and SKU `HH-IOS-TEST`. Confirm the identifier and check for an existing record before creating one. The installed label remains **HH Test**. Start at version 1.0 build 1 if Apple has no earlier build for that version.
+
+`TestFlightInternal.plist` limits a signed export to internal testing. The device workflow validates the file and the available Xcode options. It does not run the upload. Before using the plist for a signed build, confirm the team and build number, verify the TEST bundle, and check that no other internal group automatically receives this app. Add only the account holder to the first internal group. Leave external testing and App Store distribution off.
+
+On the iPhone, open the TestFlight invitation and install **HH Test**. Keep the existing Home Screen app. Look for the yellow TEST banner, sign in with an HH TEST account, and check off a sample grocery. Confirm the change at [HH TEST](https://test.hhfamily.ca/), undo it there and verify it on the iPhone.
+
 ## Simulator check
 
 This is the simulator prototype for the HH member app. It uses the regular React screens in a Capacitor container. The app identifier is `ca.hhfamily.test`. No Apple signing keys or HH user credentials are required.
