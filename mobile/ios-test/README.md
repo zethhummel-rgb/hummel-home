@@ -1,5 +1,13 @@
 # HH TEST on iPhone
 
+## Device archive check
+
+On `ios/testflight-preflight`, a push runs the iPhone device workflow instead of the simulator workflow. The hosted Mac builds a Release archive for iOS with signing disabled. It checks the opaque 1024 px icon, arm64 executable, app identity and local web assets. No Apple credentials, private keys or household data are provided to this job. It neither saves nor uploads the archive.
+
+This check cannot install the app. Before a private TestFlight trial, confirm the Apple membership and team, register the explicit TEST identifier and create the matching app record. Use a separately authorized signing process. Do not commit signing materials to the repository. Reserve a different identifier for the live app.
+
+## Simulator check
+
 This is the simulator prototype for the HH member app. It uses the regular React screens in a Capacitor container. The app identifier is `ca.hhfamily.test`. No Apple signing keys or HH user credentials are required.
 
 ## Boundaries

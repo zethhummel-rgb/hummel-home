@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# This is a build check only. The archive is unsigned and stays on the build machine.
+set -euo pipefail
+app="$PWD/DerivedData/HHTest.xcarchive/Products/Applications/App.app"
+info() { plutil -extract "$1" raw -o - "$app/Info.plist"; }
+test "$(info CFBundleIdentifier)" = 'ca.hhfamily.test'
+test "$(info CFBundleDisplayName)" = 'HH Test'
+test "$(info DTPlatformName)" = iphoneos
+test -f "$app/Assets.car"
+test ! -f "$app/embedded.mobileprovision"
+xcrun lipo "$app/$(info CFBundleExecutable)" -verify_arch arm64
+cmp www/index.html "$app/public/index.html"
+grep -q 'noindex' "$app/public/index.html"
+test ! -f "$app/public/admin.html"
+test ! -f "$app/public/sw.js"
+test ! -d "$app/public/test"
+node --input-type=module - "$app" <<'JS'
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const app = process.argv[2];
+const config = JSON.parse(readFileSync(app + '/capacitor.config.json', 'utf8'));
+assert.equal(config.appId, 'ca.hhfamily.test');
+assert.equal(config.server, undefined);
+JS
+echo "Verified unsigned HH Test for iPhone (arm64), $(info CFBundleShortVersionString) build $(info CFBundleVersion), $(info DTSDKName)."

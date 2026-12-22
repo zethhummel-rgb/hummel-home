@@ -1,0 +1,48 @@
+name: HH TEST iPhone device check
+on:
+  push:
+    branches: [ios/testflight-preflight]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  device:
+    if: github.repository == 'zethhummel-rgb/hummel-home' && github.ref == 'refs/heads/ios/testflight-preflight'
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    env:
+      CAP_TELEMETRY_DISABLED: 'true'
+      VITE_APP_ENV: test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check HH TEST isolation and local shopping support
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm ci --prefix mobile/ios-test --ignore-scripts --no-audit
+          npm run test:staging
+          node scripts/check-offline-shopping.mjs
+          node node_modules/typescript/bin/tsc --project mobile/ios-test/tsconfig.json
+      - name: Prepare the bundled HH TEST application and its icon
+        working-directory: mobile/ios-test
+        run: npm run prepare:ios
+      - name: Make a local device archive without Apple credentials
+        working-directory: mobile/ios-test
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$PWD/DerivedData" \
+            -archivePath "$PWD/DerivedData/HHTest.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+      - name: Verify device architecture, HH TEST identity and bundle contents
+        working-directory: mobile/ios-test
+        run: bash check-device.sh
