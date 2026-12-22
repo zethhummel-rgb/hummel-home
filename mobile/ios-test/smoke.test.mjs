@@ -99,3 +99,35 @@ test('phone checks milk off, browser sees it and puts it back, phone sees the re
     throw e;
   }
 });
+
+test('a stored shopping list queues a pick while offline and sends it once on reconnect', {skip:!!simulator,timeout:45000}, async t=>{
+  const server=await startFixture();
+  t.after(server.close);
+  const browser=await webkit.launch({headless:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:375,height:812}});
+  await context.route('**/*',route=>new URL(route.request().url()).origin===server.origin ?
+    route.continue() : route.abort('blockedbyclient'));
+  const phone=await context.newPage();
+  phone.setDefaultTimeout(9000);
+  await phone.addInitScript(fixtureClient,{origin:server.origin,client:'offline'});
+  await phone.goto(server.origin+'/phone/');
+  await phone.locator('input[type=email]').fill('alex@example.invalid');
+  await phone.locator('input[type=password]').fill('synthetic-only');
+  await phone.getByRole('button',{name:'Sign in',exact:true}).click();
+  await phone.locator('.mobile-nav').getByRole('button',{name:/^Groceries/}).click();
+  await phone.getByRole('button',{name:'Complete Milk'}).waitFor();
+  await phone.waitForFunction(()=>Object.keys(localStorage).some(k=>k.includes('shopping:v2:') && localStorage[k].includes('Milk')));
+  await context.setOffline(true);
+  await phone.locator('.portal-offline-banner').waitFor();
+  await phone.getByRole('button',{name:'Complete Milk'}).click();
+  await phone.locator('details.picked summary').waitFor();
+  assert.deepEqual(server.changes,[]);
+  await context.setOffline(false);
+  await phone.locator('.portal-offline-banner').waitFor({state:'detached'});
+  await phone.locator('.portal-sync-banner').waitFor({state:'detached'});
+  await phone.reload();
+  await phone.locator('details.picked summary').waitFor();
+  assert.deepEqual(server.changes,[['offline',true]]);
+  assert.deepEqual(server.errors,[]);
+});

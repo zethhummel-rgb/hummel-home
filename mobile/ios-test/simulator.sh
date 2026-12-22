@@ -3,6 +3,10 @@
 set -euo pipefail
 mkdir -p results
 xcodebuild -version
+# A simulator snapshot from this run must never involve a previous app's session.
+test "${GITHUB_ACTIONS:-}" = true && test "${RUNNER_ENVIRONMENT:-}" = github-hosted || {
+  echo 'Use a disposable GitHub-hosted simulator for this automation.' >&2; exit 1;
+}
 device=$(xcrun simctl list devices available -j | node -e '
   const {devices}=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
   const candidates=Object.entries(devices).filter(([key])=>key.includes(".iOS-"))
@@ -30,6 +34,9 @@ for attempt in {1..5}; do
   if xcrun swift verify-screen.swift results/sign-in.png 'welcome home' 'email address'; then
     echo 'HH TEST sign-in screen visible'
     HH_SIMULATOR_ID="$device" node --test smoke.test.mjs
+    xcrun simctl uninstall "$device" ca.hhfamily.test
+    xcrun simctl install "$device" "$app"
+    echo "HH TEST launched. Simulated sign-in and cross-client shopping checks passed with synthetic data." >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
 done

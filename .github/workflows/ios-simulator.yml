@@ -7,12 +7,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-test-compatibility-${{ github.ref }}
+  group: ios-test-intel-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   simulator:
     if: github.repository == 'zethhummel-rgb/hummel-home'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 18
     env:
       CAP_TELEMETRY_DISABLED: 'true'
@@ -31,7 +31,7 @@ jobs:
           npm ci --prefix mobile/ios-test --ignore-scripts --no-audit
           npm run test:staging
           node scripts/check-offline-shopping.mjs
-          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/typescript/bin/tsc --project mobile/ios-test/tsconfig.json
       - name: Generate local iPhone bundle
         working-directory: mobile/ios-test
         run: npm run prepare:ios
