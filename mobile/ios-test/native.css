@@ -1,0 +1,4 @@
+/* The iPhone status bar sits above the yellow staging label. */
+body .test-environment-banner {
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+}

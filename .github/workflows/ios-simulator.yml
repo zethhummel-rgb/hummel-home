@@ -1,0 +1,47 @@
+name: HH TEST iPhone simulator
+on:
+  push:
+    branches: [ios/phase-1-simulator]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ios-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    if: github.repository == 'zethhummel-rgb/hummel-home'
+    runs-on: xcode-27
+    timeout-minutes: 18
+    env:
+      CAP_TELEMETRY_DISABLED: 'true'
+      VITE_APP_ENV: test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install and check the HH TEST member app
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm ci --prefix mobile/ios-test --ignore-scripts --no-audit
+          npm run test:staging
+          node node_modules/typescript/bin/tsc --noEmit
+      - name: Generate local iPhone bundle
+        working-directory: mobile/ios-test
+        run: npm run prepare:ios
+      - name: Build and open HH TEST on iPhone
+        working-directory: mobile/ios-test
+        run: bash simulator.sh
+      - name: Save simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: hh-test-iphone
+          path: mobile/ios-test/results/
+          if-no-files-found: ignore
+          retention-days: 5

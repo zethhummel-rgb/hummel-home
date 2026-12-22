@@ -1,0 +1,8 @@
+{
+  "appId": "ca.hhfamily.test",
+  "appName": "HH Test",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never"
+  }
+}
