@@ -1,1 +1,1 @@
-V1.1 · A tidier Home, quick event deletion with two confirmations, and new controls for text size, bold text, contrast and motion in Settings. Find your weekly overview under More and your app version at the bottom of Settings.
+V1.1 · Enjoy a simpler Home and More menu. Find your week in Calendar → 7 Day, use the trash can to delete an event with two confirmations, and adjust text size, bold text, contrast and motion in Settings → Accessibility.
