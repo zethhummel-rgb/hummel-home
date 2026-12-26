@@ -1,5 +1,12 @@
 import fs from 'node:fs';
 if(process.env.VITE_APP_ENV==='test'){
+ const redirect=fs.readFileSync('dist/admin.html','utf8');
+ const script=redirect.match(/src="\.\/(assets\/admin-[\w-]+\.js)"/)?.[1];
+ if(!script || !fs.readFileSync('dist/'+script,'utf8').includes('https://app.hhfamily.ca/admin')
+    || redirect.includes('admin.webmanifest') || fs.existsSync('dist/admin.webmanifest')
+    || fs.readdirSync('dist/assets').some(file=>file.endsWith('.js')&&fs.readFileSync('dist/assets/'+file,'utf8').includes('hh_admin_status'))){
+   throw Error('Only the link to the single HH Admin page may be published on TEST.');
+ }
  const path='dist/manifest.webmanifest',manifest=JSON.parse(fs.readFileSync(path,'utf8'));
  manifest.name='HH Test — Humble Home App';manifest.short_name='HH Test';manifest.description='Fictional household for testing HH changes.';manifest.id='./';manifest.start_url='./';manifest.scope='./';
  fs.writeFileSync(path,JSON.stringify(manifest,null,2));

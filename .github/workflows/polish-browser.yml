@@ -64,7 +64,8 @@ jobs:
       - name: Run all 36 configurations and focused checks
         run: |
           node scripts/polish-browser/public-homepage.cjs
-          node scripts/polish-browser/admin-menu.cjs
+          npx --no-install vite build --mode admin-fixture --outDir "$RUNNER_TEMP/isolated-admin"
+          HH_ADMIN_MENU_DIST="$RUNNER_TEMP/isolated-admin" node scripts/polish-browser/admin-menu.cjs
           node scripts/polish-browser/event-guests.cjs
           node scripts/polish-browser/interactive-tutorials.cjs
           node scripts/polish-browser/selected-usability.cjs
@@ -73,7 +74,8 @@ jobs:
           node scripts/polish-browser/calendar-views.cjs
           node scripts/polish-browser/outlook-calendar.cjs
           node scripts/polish-browser/journeys.cjs
-          node scripts/polish-browser/focused.cjs
+          HH_UI_CHECKS=1 node scripts/polish-browser/focused.cjs
+          HH_ADMIN_MENU_DIST="$RUNNER_TEMP/isolated-admin" node scripts/polish-browser/focused.cjs
           node scripts/polish-browser/signup.cjs
           node scripts/polish-browser/meals.cjs
           node scripts/polish-browser/household-name.cjs

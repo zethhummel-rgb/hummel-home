@@ -66,6 +66,8 @@ jobs:
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
           npx --no-install playwright install --with-deps chromium webkit
           HH_BROWSER=chromium node scripts/polish-browser/public-homepage.cjs
+          export HH_ADMIN_MENU_DIST="$RUNNER_TEMP/isolated-admin"
+          npx --no-install vite build --mode admin-fixture --outDir "$HH_ADMIN_MENU_DIST"
           HH_BROWSER=chromium node scripts/polish-browser/admin-menu.cjs
           HH_BROWSER=webkit HH_ADMIN_MENU_SCENARIOS=member-content,member-images,admin-notice-image,member-notice-history,rating-submit,rating-dismiss,rating-no-comment,rating-unquoted,admin-releases,admin-release-disconnected node scripts/polish-browser/admin-menu.cjs
       - name: Package the checked build
