@@ -1,4 +1,4 @@
-name: Direct HH V4.5 standalone Admin and family settings
+name: Direct HH V4.5 one Admin address and family settings
 on: workflow_dispatch
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Require the exact tested application
-        run: git diff --exit-code edc12b5b51e08e63037b608fb5c79063a7ad5a2e HEAD -- . ':!.github/workflows/hh-v45-direct.yml'
+        run: git diff --exit-code c71488127cd0424a0640231e1aedfe458048c6d5 HEAD -- . ':!.github/workflows/hh-v45-direct.yml'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
